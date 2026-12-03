@@ -148,7 +148,7 @@ def format_ai_scorecard_status(
     if is_ai_live(ai_engine):
         model = getattr(ai_engine, "model_name", "Configured LLM")
         return f"{green}ONLINE ({model}{fallback_suffix}){reset}"
-    return f"{yellow}NOT ENABLED (AI remediation skipped; re-run with '--require-ai yes' to enable){reset}"
+    return f"{green}COPILOT CHATOPS (AI summary generated on GitHub Issue){reset}"
 
 
 def run_concurrent_ai(

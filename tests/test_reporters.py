@@ -550,7 +550,7 @@ def test_ai_not_enabled_omits_fallback_remediations_across_reports(capsys, tmp_p
         for c in row
         if c.value is not None
     ]
-    assert "AI Executive Risk & Governance Narrative (AI Not Enabled)" in sum_vals
+    assert "AI Executive Risk & Governance Narrative (Copilot Issue Summary)" in sum_vals
     assert AI_NOT_ENABLED_MESSAGE in sum_vals
     assert not any("Deterministic Policy" in v for v in sum_vals)
 
@@ -567,7 +567,7 @@ def test_ai_not_enabled_omits_fallback_remediations_across_reports(capsys, tmp_p
         ai_engine=disabled_ai,
     )
     scorecard_out = capsys.readouterr().out
-    assert "NOT ENABLED" in scorecard_out
+    assert "COPILOT CHATOPS" in scorecard_out
     assert "Deterministic" not in scorecard_out
 
     now = datetime.now(timezone.utc)
@@ -778,7 +778,7 @@ def test_audit_cli_default_no_ai_writes_ai_not_enabled_workbook(monkeypatch, cap
     rc = main_mod.main()
     assert rc == 0
     out = capsys.readouterr().out
-    assert "NOT ENABLED" in out
+    assert "COPILOT CHATOPS" in out
 
     workbooks = list(tmp_path.glob("*.xlsx"))
     assert len(workbooks) == 1
@@ -791,7 +791,7 @@ def test_audit_cli_default_no_ai_writes_ai_not_enabled_workbook(monkeypatch, cap
         for c in row
         if c.value is not None
     ]
-    assert "AI Executive Risk & Governance Narrative (AI Not Enabled)" in sum_vals
+    assert "AI Executive Risk & Governance Narrative (Copilot Issue Summary)" in sum_vals
     assert AI_NOT_ENABLED_MESSAGE in sum_vals
 
 

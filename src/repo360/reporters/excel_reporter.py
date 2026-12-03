@@ -324,7 +324,7 @@ class ExcelReporter(BaseReporter):
 
         is_det_summary = model_name == "Deterministic Policy Engine"
         if ai_enabled is False and not executive_summary:
-            narrative_title = "AI Executive Risk & Governance Narrative (AI Not Enabled)"
+            narrative_title = "AI Executive Risk & Governance Narrative (Copilot Issue Summary)"
             narrative_text = AI_NOT_ENABLED_MESSAGE
             narrative_banner_row = org_end_row + 2
 
