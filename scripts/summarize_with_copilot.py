@@ -66,12 +66,18 @@ def generate_markdown_summary(
 
 async def generate_copilot_summary(command: str, digest: str, model: str) -> str:
     """Use github-copilot-sdk (GITHUB_TOKEN + copilot-requests: write) to summarize findings."""
-    from copilot import CopilotClient  # type: ignore[import-not-found]
+    from copilot import CopilotClient, PermissionHandler  # type: ignore[import-not-found]
+    from copilot.session_events import AssistantMessageData  # type: ignore[import-not-found]
 
     client = CopilotClient()
     await client.start()
     try:
-        session = await client.create_session({"model": model, "streaming": False})
+        session = await client.create_session(
+            model=model,
+            streaming=False,
+            on_permission_request=PermissionHandler.approve_all,
+            available_tools=[],
+        )
         prompt = (
             f"You are a senior DevSecOps & Platform Engineering advisor.\n"
             f"A user ran `/{command}` via Repo360 ChatOps on a GitHub Issue.\n"
@@ -83,10 +89,12 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
             f"3. Recommended Next Actions (advisory only)\n"
             f"Keep it under 350 words and do not fabricate numbers not present in the digest."
         )
-        response = await session.send_and_wait({"prompt": prompt})
-        if isinstance(response, dict):
-            return str(response.get("text") or response.get("content") or "").strip()
-        return str(getattr(response, "text", "") or getattr(response, "content", "") or "").strip()
+        response = await session.send_and_wait(prompt, timeout=120.0)
+        if response is None:
+            return ""
+        if isinstance(response.data, AssistantMessageData):
+            return (response.data.content or "").strip()
+        return str(getattr(response.data, "content", "") or "").strip()
     finally:
         await client.stop()
 
