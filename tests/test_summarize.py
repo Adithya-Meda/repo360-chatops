@@ -25,11 +25,9 @@ def test_extract_workbook_digest_omits_empty_cells(tmp_path: Path) -> None:
 
 def test_render_structured_markdown_from_json(tmp_path: Path) -> None:
     payload = {
-        "scope": {
-            "organization": "EMU-Playground",
-            "repositories": "301",
-            "window_or_timestamp": "03-12-2026 17:34:56 UTC",
-        },
+        "scope_organization": "EMU-Playground",
+        "scope_repositories": "301",
+        "scope_timestamp": "03-12-2026 17:34:56 UTC",
         "key_metrics": [
             {"metric": "Repositories Audited", "value": "301"},
             {"metric": "Overall Compliance Score", "value": "23.8%"},

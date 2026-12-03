@@ -19,18 +19,18 @@ MAX_COLS_PER_ROW = 12
 SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["scope", "key_metrics", "top_risks", "recommended_actions"],
+    "required": [
+        "scope_organization",
+        "scope_repositories",
+        "scope_timestamp",
+        "key_metrics",
+        "top_risks",
+        "recommended_actions",
+    ],
     "properties": {
-        "scope": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["organization", "repositories", "window_or_timestamp"],
-            "properties": {
-                "organization": {"type": "string"},
-                "repositories": {"type": "string"},
-                "window_or_timestamp": {"type": "string"},
-            },
-        },
+        "scope_organization": {"type": "string"},
+        "scope_repositories": {"type": "string"},
+        "scope_timestamp": {"type": "string"},
         "key_metrics": {
             "type": "array",
             "items": {
@@ -136,10 +136,9 @@ def render_structured_markdown(
             f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}\n"
         )
 
-    scope_obj = payload.get("scope") or {}
-    org_val = _escape_md_cell(scope_obj.get("organization", ""))
-    repos_val = _escape_md_cell(scope_obj.get("repositories", ""))
-    time_val = _escape_md_cell(scope_obj.get("window_or_timestamp", ""))
+    org_val = _escape_md_cell(payload.get("scope_organization", ""))
+    repos_val = _escape_md_cell(payload.get("scope_repositories", ""))
+    time_val = _escape_md_cell(payload.get("scope_timestamp", ""))
     scope_parts = [
         part
         for part in (
@@ -152,6 +151,8 @@ def render_structured_markdown(
     metrics = payload.get("key_metrics", []) or []
     risks = payload.get("top_risks", []) or []
     actions = payload.get("recommended_actions", []) or []
+    if not metrics and not risks and not actions:
+        raise RuntimeError(f"Copilot returned empty summary fields: {raw_ai_output[:300]}")
 
     lines: List[str] = [f"## 📊 Repo360 `/{command}` Copilot Executive Summary", ""]
     if scope_parts:
@@ -218,7 +219,7 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
             f"{digest[:14000]}\n\n"
             f"Return a JSON object matching the required schema.\n"
             f"STRICT GROUNDING RULES:\n"
-            f"- Populate `scope.organization`, `scope.repositories` (count), and `scope.window_or_timestamp` with concise values only (e.g. `EMU-Playground`, `301`, `03-12-2026 17:34:56 UTC`).\n"
+            f"- Populate `scope_organization` (e.g. `EMU-Playground`), `scope_repositories` (e.g. `301`), and `scope_timestamp` (e.g. `03-12-2026 17:34:56 UTC` or lookback window) concisely.\n"
             f"- Keep each finding, impact, and recommended action concise (1 short sentence).\n"
             f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest above.\n"
             f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"
