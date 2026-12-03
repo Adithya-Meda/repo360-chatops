@@ -22,7 +22,7 @@ Optional org filter: `/finops --org OrgAlpha,OrgBeta`
    - Secret `REPO360_APP_PRIVATE_KEY`: GitHub App `.pem` private key
    - Variable `REPO360_ORG` *(optional)*: Default comma-separated orgs
    - Variable `COPILOT_MODEL` *(optional)*: Copilot model ID (default: `claude-sonnet-4.5`)
-2. **Organization Policy:** Ensure GitHub Copilot CLI/SDK usage in Actions is enabled for your organization (uses `GITHUB_TOKEN` with `copilot-requests: write`).
+2. **Organization Policy:** GitHub Copilot CLI/SDK usage in Actions is required (`GITHUB_TOKEN` with `copilot-requests: write`); AI summarization is the sole mode and fails the job if Copilot is unavailable.
 3. **Authorization:** Only `OWNER`, `MEMBER`, and `COLLABORATOR` issue comments can trigger workflows.
 
 ## Output Delivery

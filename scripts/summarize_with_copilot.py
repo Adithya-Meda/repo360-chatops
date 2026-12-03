@@ -46,25 +46,21 @@ def extract_workbook_digest(output_dir: Path) -> str:
     return "\n\n".join(sections)
 
 
-def build_deterministic_fallback(
+def generate_markdown_summary(
     command: str,
-    digest: str,
+    ai_text: str,
+    workbooks: List[Path],
     run_url: str,
     artifact_name: str,
-    copilot_note: str = "",
 ) -> str:
-    """Build a clean Markdown summary when Copilot SDK is unavailable or skipped."""
-    workbooks = sorted(Path("./repo360-output").glob("*.xlsx"))
+    """Format the Copilot-generated executive summary and artifact download link."""
     file_list = "\n".join(f"- `{p.name}`" for p in workbooks) or "- *(No files found)*"
-    note_block = f"\n> **Note:** {copilot_note}\n" if copilot_note else ""
-    preview = digest[:3000] + ("\n\n*(truncated)*" if len(digest) > 3000 else "")
     return (
-        f"## Repo360 `/{command}` Report Ready\n"
-        f"{note_block}\n"
+        f"## Repo360 `/{command}` Copilot Executive Summary\n\n"
+        f"{ai_text}\n\n"
+        f"---\n"
         f"### Generated Workbooks\n{file_list}\n\n"
-        f"### Download Full Excel Report\n"
-        f"- **Workflow Run & Artifact (`{artifact_name}`):** {run_url}\n\n"
-        f"<details>\n<summary>Workbook Preview</summary>\n\n{preview}\n\n</details>\n"
+        f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}\n"
     )
 
 
@@ -96,7 +92,7 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
 
 
 def main() -> int:
-    """Generate summary.md from Repo360 output using Copilot SDK with deterministic fallback."""
+    """Generate summary.md from Repo360 output using GitHub Copilot SDK."""
     command = os.environ.get("REPO360_COMMAND", "audit")
     output_dir = Path(os.environ.get("OUTPUT_DIR", "./repo360-output"))
     run_url = os.environ.get("RUN_URL", "")
@@ -106,28 +102,18 @@ def main() -> int:
 
     digest = extract_workbook_digest(output_dir)
     workbooks = sorted(output_dir.glob("*.xlsx"))
-    file_list = "\n".join(f"- `{p.name}`" for p in workbooks) or "- *(No files found)*"
 
-    try:
-        ai_text = asyncio.run(generate_copilot_summary(command, digest, model))
-        if not ai_text:
-            raise RuntimeError("Copilot returned an empty response.")
-        markdown = (
-            f"## Repo360 `/{command}` Copilot Executive Summary\n\n"
-            f"{ai_text}\n\n"
-            f"---\n"
-            f"### Generated Workbooks\n{file_list}\n\n"
-            f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}\n"
-        )
-    except Exception as exc:  # noqa: BLE001
-        markdown = build_deterministic_fallback(
-            command=command,
-            digest=digest,
-            run_url=run_url,
-            artifact_name=artifact_name,
-            copilot_note=f"Copilot summarization unavailable ({type(exc).__name__}: {exc}); showing workbook preview.",
-        )
+    ai_text = asyncio.run(generate_copilot_summary(command, digest, model))
+    if not ai_text:
+        raise RuntimeError("GitHub Copilot returned an empty summary.")
 
+    markdown = generate_markdown_summary(
+        command=command,
+        ai_text=ai_text,
+        workbooks=workbooks,
+        run_url=run_url,
+        artifact_name=artifact_name,
+    )
     summary_path.write_text(markdown, encoding="utf-8")
     print(f"Wrote {summary_path} ({len(markdown)} bytes)")
     return 0
