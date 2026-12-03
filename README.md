@@ -32,7 +32,7 @@ Packaged as a **self-contained Composite Action (`action.yml`)** with the full `
        runs-on: ubuntu-latest
        timeout-minutes: 30
        steps:
-         - uses: Adithya-Meda/repo360-chatops@v1
+         - uses: Adithya-Meda/repo360-chatops@v1.0.0 # Or pin to a specific commit SHA
            with:
              app_id: ${{ vars.REPO360_APP_ID }}
              private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
