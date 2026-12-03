@@ -29,4 +29,4 @@ jobs:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
           org: ${{ vars.REPO360_ORG }}
-          copilot_model: ${{ vars.COPILOT_MODEL || 'claude-sonnet-4.5' }}
+          copilot_model: ${{ vars.COPILOT_MODEL }}

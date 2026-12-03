@@ -10,7 +10,7 @@ Packaged as a **single-step Composite Action (`action.yml`)** so any client repo
    - Variable `REPO360_APP_ID`: Numeric GitHub App ID
    - Secret `REPO360_APP_PRIVATE_KEY`: GitHub App `.pem` private key
    - Variable `REPO360_ORG` *(optional)*: Default comma-separated orgs
-   - Variable `COPILOT_MODEL` *(optional)*: Copilot model ID (default: `claude-sonnet-4.5`)
+   - Variable `COPILOT_MODEL` *(optional)*: Copilot model ID (uses Copilot default if omitted)
 2. **Add `.github/workflows/repo360-chatops.yml` to the client repo:**
    ```yaml
    name: "Repo360 ChatOps"

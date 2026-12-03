@@ -72,12 +72,14 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
     client = CopilotClient()
     await client.start()
     try:
-        session = await client.create_session(
-            model=model,
-            streaming=False,
-            on_permission_request=PermissionHandler.approve_all,
-            available_tools=[],
-        )
+        session_kwargs = {
+            "streaming": False,
+            "on_permission_request": PermissionHandler.approve_all,
+            "available_tools": [],
+        }
+        if model.strip():
+            session_kwargs["model"] = model.strip()
+        session = await client.create_session(**session_kwargs)
         prompt = (
             f"You are a senior DevSecOps & Platform Engineering advisor.\n"
             f"A user ran `/{command}` via Repo360 ChatOps on a GitHub Issue.\n"
@@ -105,7 +107,7 @@ def main() -> int:
     output_dir = Path(os.environ.get("OUTPUT_DIR", "./repo360-output"))
     run_url = os.environ.get("RUN_URL", "")
     artifact_name = os.environ.get("ARTIFACT_NAME", "repo360-chatops-reports")
-    model = os.environ.get("COPILOT_MODEL", "claude-sonnet-4.5")
+    model = os.environ.get("COPILOT_MODEL", "").strip()
     summary_path = Path(os.environ.get("SUMMARY_PATH", "summary.md"))
 
     digest = extract_workbook_digest(output_dir)

@@ -18,9 +18,9 @@ inputs:
     required: false
     default: ""
   copilot_model:
-    description: "GitHub Copilot model ID for executive summarization"
+    description: "Optional GitHub Copilot model ID (uses Copilot default if omitted)"
     required: false
-    default: "claude-sonnet-4.5"
+    default: ""
   output_dir:
     description: "Directory to store generated Excel workbooks"
     required: false
