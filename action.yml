@@ -60,15 +60,16 @@ runs:
         DEFAULT_ORG: ${{ inputs.org }}
       run: python "${{ github.action_path }}/scripts/parse_command.py"
 
-    - name: "Acknowledge Command on Comment"
+    - name: "Acknowledge Command on Issue"
       if: steps.parse.outputs.triggered == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github_token }}
-        REPO: ${{ github.repository }}
-        COMMENT_ID: ${{ github.event.comment.id }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        COMMAND: ${{ steps.parse.outputs.command }}
       run: |
-        gh api "repos/${REPO}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes >/dev/null
+        gh issue comment "$ISSUE_NUMBER" --body "Running Repo360 \`/${COMMAND}\`... Executive summary and \`.xlsx\` artifact link will be posted here once complete."
 
     - name: "Set up Node.js for Copilot CLI"
       if: steps.parse.outputs.triggered == 'true'
