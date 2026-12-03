@@ -22,7 +22,8 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
     "required": [
         "scope_organization",
         "scope_repositories",
-        "scope_timestamp",
+        "scope_window",
+        "scope_generated",
         "key_metrics",
         "top_risks",
         "recommended_actions",
@@ -30,7 +31,8 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
     "properties": {
         "scope_organization": {"type": "string"},
         "scope_repositories": {"type": "string"},
-        "scope_timestamp": {"type": "string"},
+        "scope_window": {"type": "string"},
+        "scope_generated": {"type": "string"},
         "key_metrics": {
             "type": "array",
             "items": {
@@ -138,13 +140,15 @@ def render_structured_markdown(
 
     org_val = _escape_md_cell(payload.get("scope_organization", ""))
     repos_val = _escape_md_cell(payload.get("scope_repositories", ""))
-    time_val = _escape_md_cell(payload.get("scope_timestamp", ""))
+    win_val = _escape_md_cell(payload.get("scope_window", ""))
+    gen_val = _escape_md_cell(payload.get("scope_generated", ""))
     scope_parts = [
         part
         for part in (
             f"**Organization:** {org_val}" if org_val else "",
             f"**Repositories:** {repos_val}" if repos_val else "",
-            f"**Run / Window:** {time_val}" if time_val else "",
+            f"**Window:** {win_val}" if win_val else "",
+            f"**Generated:** {gen_val}" if gen_val else "",
         )
         if part
     ]
@@ -219,7 +223,7 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
             f"{digest[:14000]}\n\n"
             f"Return a JSON object matching the required schema.\n"
             f"STRICT GROUNDING RULES:\n"
-            f"- Populate `scope_organization` (e.g. `EMU-Playground`), `scope_repositories` (e.g. `301`), and `scope_timestamp` (e.g. `03-12-2026 17:34:56 UTC` or lookback window) concisely.\n"
+            f"- Populate `scope_organization` (e.g. `EMU-Playground`), `scope_repositories` (e.g. `301`), `scope_window` (e.g. `30 days (03-11-2026 to 03-12-2026)` or `""` if none), and `scope_generated` (e.g. `03-12-2026 17:54 UTC`, without repeating the word `Generated`).\n"
             f"- Keep each finding, impact, and recommended action concise (1 short sentence).\n"
             f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest above.\n"
             f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"

@@ -27,7 +27,8 @@ def test_render_structured_markdown_from_json(tmp_path: Path) -> None:
     payload = {
         "scope_organization": "EMU-Playground",
         "scope_repositories": "301",
-        "scope_timestamp": "03-12-2026 17:34:56 UTC",
+        "scope_window": "30 days",
+        "scope_generated": "03-12-2026 17:34:56 UTC",
         "key_metrics": [
             {"metric": "Repositories Audited", "value": "301"},
             {"metric": "Overall Compliance Score", "value": "23.8%"},
@@ -51,7 +52,7 @@ def test_render_structured_markdown_from_json(tmp_path: Path) -> None:
         artifact_name="repo360-audit-run-123",
     )
     assert "## 📊 Repo360 `/audit` Copilot Executive Summary" in md
-    assert "**Organization:** EMU-Playground  |  **Repositories:** 301  |  **Run / Window:** 03-12-2026 17:34:56 UTC" in md
+    assert "**Organization:** EMU-Playground  |  **Repositories:** 301  |  **Window:** 30 days  |  **Generated:** 03-12-2026 17:34:56 UTC" in md
     assert "| Metric | Value |" in md
     assert "| Repositories Audited | 301 |" in md
     assert "| 🔴 **Critical** | Secret Scanning Push Protection disabled org-wide | 301 repositories exposed |" in md
