@@ -89,7 +89,8 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
             f"1. Key Metrics / Highlights (bullet points)\n"
             f"2. Top Risks or Cost/Delivery Opportunities (if any)\n"
             f"3. Recommended Next Actions (advisory only)\n"
-            f"Keep it under 350 words and do not fabricate numbers not present in the digest."
+            f"Keep it under 350 words, do not fabricate numbers not present in the digest, "
+            f"and do not claim AI insights were not enabled (you are the active Copilot AI engine)."
         )
         response = await session.send_and_wait(prompt, timeout=120.0)
         if response is None:

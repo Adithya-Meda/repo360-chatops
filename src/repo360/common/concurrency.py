@@ -73,7 +73,7 @@ def map_concurrent(
     return results  # type: ignore[return-value]
 
 
-AI_NOT_ENABLED_LABEL = "AI Not Enabled"
+AI_NOT_ENABLED_LABEL = "Copilot Issue Summary"
 AI_NOT_ENABLED_MESSAGE = (
     "See the GitHub Copilot Executive Summary on the triggering Issue "
     "for AI insights and remediation guidance."
