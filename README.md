@@ -37,8 +37,20 @@ Packaged as a **self-contained Composite Action (`action.yml`)** with the full `
              app_id: ${{ vars.REPO360_APP_ID }}
              private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
    ```
-   *(Note: `Adithya-Meda/repo360-chatops` must be `public` — or `internal` within a GitHub Enterprise — for external client repos to reference it via `uses:`.)*
+   *(Note: `Adithya-Meda/repo360-chatops` is `public` so external client repos can reference it via `uses:`.)*
 3. **Organization Policy:** GitHub Copilot CLI/SDK usage in Actions is required (`GITHUB_TOKEN` with `copilot-requests: write`); AI summarization is the sole mode and fails the job if Copilot is unavailable.
+
+## Action Inputs (`with:`)
+
+| Input | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `app_id` | Yes | — | GitHub App numeric ID |
+| `private_key` | Yes | — | GitHub App RSA private key (`.pem` string) |
+| `github_token` | No | `${{ github.token }}` | Token with `issues: write` and `copilot-requests: write` |
+| `org` | No | `""` *(all installed orgs)* | Comma-separated organizations to audit |
+| `copilot_model` | No | `""` *(Copilot default)* | Optional GitHub Copilot model ID |
+| `output_dir` | No | `"./repo360-output"` | Directory to store generated `.xlsx` workbooks |
+| `retention_days` | No | `"60"` | Artifact retention period in days (`1`–`90`) |
 
 ## Supported Slash Commands
 
