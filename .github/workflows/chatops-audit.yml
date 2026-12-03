@@ -12,11 +12,7 @@ permissions:
 jobs:
   chatops:
     name: "Run Repo360 ChatOps"
-    if: >-
-      !github.event.issue.pull_request &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     steps:
       - name: "Checkout Action"
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

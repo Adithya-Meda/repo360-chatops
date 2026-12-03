@@ -26,11 +26,7 @@ Packaged as a **self-contained Composite Action (`action.yml`)** with the full `
 
    jobs:
      chatops:
-       if: >-
-         !github.event.issue.pull_request &&
-         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
        runs-on: ubuntu-latest
-       timeout-minutes: 30
        steps:
          - uses: Adithya-Meda/repo360-chatops@v1.0.0 # Or pin to a specific commit SHA
            with:
