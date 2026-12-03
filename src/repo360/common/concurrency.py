@@ -75,8 +75,8 @@ def map_concurrent(
 
 AI_NOT_ENABLED_LABEL = "AI Not Enabled"
 AI_NOT_ENABLED_MESSAGE = (
-    "In-workbook AI remediation was not run; see the GitHub Copilot "
-    "Executive Summary on the triggering Issue for AI insights."
+    "See the GitHub Copilot Executive Summary on the triggering Issue "
+    "for AI insights and remediation guidance."
 )
 AI_DISCLAIMER_NOTE = (
     "Note: AI recommendations are advisory and may contain inaccuracies. "
