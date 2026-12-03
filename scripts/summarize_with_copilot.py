@@ -1,22 +1,67 @@
-"""Summarize Repo360 Excel reports using GitHub Copilot SDK (Copilot credits, no external API key)."""
+"""Summarize Repo360 Excel reports into a strict, grounded structure using GitHub Copilot SDK."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List
 
 from openpyxl import load_workbook
 
 MAX_SHEETS_PER_FILE = 4
-MAX_ROWS_PER_SHEET = 20
-MAX_COLS_PER_ROW = 8
+MAX_ROWS_SUMMARY_SHEET = 50
+MAX_ROWS_DETAIL_SHEET = 25
+MAX_COLS_PER_ROW = 12
+
+SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["scope_summary", "key_metrics", "top_risks", "recommended_actions"],
+    "properties": {
+        "scope_summary": {"type": "string"},
+        "key_metrics": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["metric", "value"],
+                "properties": {
+                    "metric": {"type": "string"},
+                    "value": {"type": "string"},
+                },
+            },
+        },
+        "top_risks": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["severity", "finding", "impact"],
+                "properties": {
+                    "severity": {"type": "string", "enum": ["Critical", "High", "Medium", "Low"]},
+                    "finding": {"type": "string"},
+                    "impact": {"type": "string"},
+                },
+            },
+        },
+        "recommended_actions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "items": {"type": "string"},
+        },
+    },
+}
 
 
 def extract_workbook_digest(output_dir: Path) -> str:
-    """Extract a bounded, plain-text digest from generated .xlsx reports."""
+    """Extract a bounded, clean plain-text digest from generated .xlsx reports."""
     workbooks = sorted(output_dir.glob("*.xlsx"))
     if not workbooks:
         return "No .xlsx workbooks were generated in the output directory."
@@ -26,18 +71,20 @@ def extract_workbook_digest(output_dir: Path) -> str:
         wb = load_workbook(wb_path, read_only=True, data_only=True)
         try:
             sections.append(f"### Workbook: {wb_path.name}")
-            for sheet_name in wb.sheetnames[:MAX_SHEETS_PER_FILE]:
+            for sheet_idx, sheet_name in enumerate(wb.sheetnames[:MAX_SHEETS_PER_FILE]):
                 ws = wb[sheet_name]
+                max_rows = MAX_ROWS_SUMMARY_SHEET if sheet_idx == 0 else MAX_ROWS_DETAIL_SHEET
                 rows_preview: List[str] = []
                 for idx, row in enumerate(ws.iter_rows(values_only=True)):
-                    if idx >= MAX_ROWS_PER_SHEET:
+                    if idx >= max_rows:
                         break
                     cells = [
-                        str(c).replace("\n", " ").strip()[:80]
+                        ("" if c is None else str(c).replace("\n", " ").strip()[:100])
                         for c in row[:MAX_COLS_PER_ROW]
                     ]
-                    if any(cells):
-                        rows_preview.append(" | ".join(cells))
+                    non_empty = [c for c in cells if c]
+                    if non_empty:
+                        rows_preview.append(" | ".join(non_empty))
                 if rows_preview:
                     sections.append(f"**Sheet: {sheet_name}**\n" + "\n".join(rows_preview))
         finally:
@@ -46,33 +93,92 @@ def extract_workbook_digest(output_dir: Path) -> str:
     return "\n\n".join(sections)
 
 
-def generate_markdown_summary(
+def _escape_md_cell(text: str) -> str:
+    """Escape pipe characters and newlines so Markdown tables stay well-formed."""
+    return str(text).replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip()
+
+
+def render_structured_markdown(
     command: str,
-    ai_text: str,
+    raw_ai_output: str,
     workbooks: List[Path],
     run_url: str,
     artifact_name: str,
 ) -> str:
-    """Format the Copilot-generated executive summary and artifact download link."""
+    """Render Copilot JSON output into a uniform, structured GitHub Issue comment."""
     file_list = "\n".join(f"- `{p.name}`" for p in workbooks) or "- *(No files found)*"
-    return (
-        f"## Repo360 `/{command}` Copilot Executive Summary\n\n"
-        f"{ai_text}\n\n"
-        f"---\n"
-        f"### Generated Workbooks\n{file_list}\n\n"
-        f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}\n"
+    cleaned = raw_ai_output.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`")
+        if cleaned.lower().startswith("json"):
+            cleaned = cleaned[4:].strip()
+
+    try:
+        payload = json.loads(cleaned)
+    except json.JSONDecodeError:
+        return (
+            f"## Repo360 `/{command}` Copilot Executive Summary\n\n"
+            f"{raw_ai_output.strip()}\n\n"
+            f"---\n"
+            f"### Generated Workbooks\n{file_list}\n\n"
+            f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}\n"
+        )
+
+    scope = _escape_md_cell(payload.get("scope_summary", ""))
+    metrics = payload.get("key_metrics", []) or []
+    risks = payload.get("top_risks", []) or []
+    actions = payload.get("recommended_actions", []) or []
+
+    lines: List[str] = [f"## Repo360 `/{command}` Copilot Executive Summary", ""]
+    if scope:
+        lines.extend([f"> **Scope:** {scope}", ""])
+
+    if metrics:
+        lines.extend(["### Key Metrics", "| Metric | Value |", "| :--- | :--- |"])
+        for item in metrics:
+            m = _escape_md_cell(item.get("metric", ""))
+            v = _escape_md_cell(item.get("value", ""))
+            if m or v:
+                lines.append(f"| {m} | {v} |")
+        lines.append("")
+
+    if risks:
+        lines.extend(["### Top Risks & Opportunities", "| Severity | Finding | Impact |", "| :--- | :--- | :--- |"])
+        for item in risks:
+            sev = _escape_md_cell(item.get("severity", "Medium"))
+            fnd = _escape_md_cell(item.get("finding", ""))
+            imp = _escape_md_cell(item.get("impact", ""))
+            if fnd:
+                lines.append(f"| **{sev}** | {fnd} | {imp} |")
+        lines.append("")
+
+    if actions:
+        lines.append("### Recommended Next Actions *(Advisory)*")
+        for idx, act in enumerate(actions, start=1):
+            lines.append(f"{idx}. {_escape_md_cell(act)}")
+        lines.append("")
+
+    lines.extend(
+        [
+            "---",
+            "### Generated Workbooks",
+            file_list,
+            "",
+            f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}",
+        ]
     )
+    return "\n".join(lines).strip() + "\n"
 
 
 async def generate_copilot_summary(command: str, digest: str, model: str) -> str:
-    """Use github-copilot-sdk (GITHUB_TOKEN + copilot-requests: write) to summarize findings."""
+    """Use github-copilot-sdk (GITHUB_TOKEN + copilot-requests: write) to produce a grounded JSON summary."""
     from copilot import CopilotClient, PermissionHandler  # type: ignore[import-not-found]
     from copilot.session_events import AssistantMessageData  # type: ignore[import-not-found]
 
     client = CopilotClient()
     await client.start()
     try:
-        session_kwargs = {
+        session_kwargs: Dict[str, Any] = {
             "streaming": False,
             "on_permission_request": PermissionHandler.approve_all,
             "available_tools": [],
@@ -83,16 +189,20 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
         prompt = (
             f"You are a senior DevSecOps & Platform Engineering advisor.\n"
             f"A user ran `/{command}` via Repo360 ChatOps on a GitHub Issue.\n"
-            f"Below is a bounded preview of the generated Excel report(s):\n\n"
-            f"{digest[:12000]}\n\n"
-            f"Write a concise, executive GitHub Issue comment in Markdown with:\n"
-            f"1. Key Metrics / Highlights (bullet points)\n"
-            f"2. Top Risks or Cost/Delivery Opportunities (if any)\n"
-            f"3. Recommended Next Actions (advisory only)\n"
-            f"Keep it under 350 words, do not fabricate numbers not present in the digest, "
-            f"and do not claim AI insights were not enabled (you are the active Copilot AI engine)."
+            f"Below is the extracted digest from the generated Excel report(s):\n\n"
+            f"{digest[:14000]}\n\n"
+            f"Return a JSON object matching the required schema.\n"
+            f"STRICT GROUNDING RULES:\n"
+            f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest above.\n"
+            f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"
+            f"- Do NOT use emojis.\n"
+            f"- Do NOT state that AI insights were not enabled (you are the active Copilot AI engine)."
         )
-        response = await session.send_and_wait(prompt, timeout=120.0)
+        response = await session.send_and_wait(
+            prompt,
+            response_schema=SUMMARY_RESPONSE_SCHEMA,
+            timeout=120.0,
+        )
         if response is None:
             return ""
         if isinstance(response.data, AssistantMessageData):
@@ -114,13 +224,13 @@ def main() -> int:
     digest = extract_workbook_digest(output_dir)
     workbooks = sorted(output_dir.glob("*.xlsx"))
 
-    ai_text = asyncio.run(generate_copilot_summary(command, digest, model))
-    if not ai_text:
+    ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
+    if not ai_raw:
         raise RuntimeError("GitHub Copilot returned an empty summary.")
 
-    markdown = generate_markdown_summary(
+    markdown = render_structured_markdown(
         command=command,
-        ai_text=ai_text,
+        raw_ai_output=ai_raw,
         workbooks=workbooks,
         run_url=run_url,
         artifact_name=artifact_name,
