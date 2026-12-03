@@ -126,7 +126,7 @@ def render_structured_markdown(
 
     lines: List[str] = [f"## Repo360 `/{command}` Copilot Executive Summary", ""]
     if scope:
-        lines.extend([f"> **Scope:** {scope}", ""])
+        lines.extend([f"**Scope:** {scope}", ""])
 
     if metrics:
         lines.extend(["### Key Metrics", "| Metric | Value |", "| :--- | :--- |"])
@@ -188,6 +188,8 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
             f"{digest[:14000]}\n\n"
             f"Return a JSON object matching the required schema.\n"
             f"STRICT GROUNDING RULES:\n"
+            f"- For scope_summary, output ONLY a short 1-line metadata string (organization(s), repository count, window/timestamp) without repeating detailed metrics.\n"
+            f"- Keep each finding, impact, and recommended action concise (1 short sentence).\n"
             f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest above.\n"
             f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"
             f"- Do NOT use emojis.\n"
