@@ -24,8 +24,6 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
         "scope_summary": {"type": "string"},
         "key_metrics": {
             "type": "array",
-            "minItems": 1,
-            "maxItems": 8,
             "items": {
                 "type": "object",
                 "additionalProperties": False,
@@ -38,7 +36,6 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
         },
         "top_risks": {
             "type": "array",
-            "maxItems": 6,
             "items": {
                 "type": "object",
                 "additionalProperties": False,
@@ -52,8 +49,6 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
         },
         "recommended_actions": {
             "type": "array",
-            "minItems": 1,
-            "maxItems": 6,
             "items": {"type": "string"},
         },
     },
