@@ -1,0 +1,127 @@
+name: "Repo360 ChatOps"
+description: "Run Repo360 audits from GitHub Issue slash commands and post a Copilot-generated executive summary with Excel report artifacts."
+author: "Adithya Meda"
+
+inputs:
+  app_id:
+    description: "GitHub App numeric ID"
+    required: true
+  private_key:
+    description: "GitHub App RSA private key (.pem string)"
+    required: true
+  github_token:
+    description: "GitHub token with issues:write and copilot-requests:write permissions"
+    required: false
+    default: ${{ github.token }}
+  org:
+    description: "Optional default comma-separated list of organizations to audit"
+    required: false
+    default: ""
+  copilot_model:
+    description: "GitHub Copilot model ID for executive summarization"
+    required: false
+    default: "claude-sonnet-4.5"
+  output_dir:
+    description: "Directory to store generated Excel workbooks"
+    required: false
+    default: "./repo360-output"
+  retention_days:
+    description: "Artifact retention period in days (1-90)"
+    required: false
+    default: "60"
+
+outputs:
+  triggered:
+    description: "Whether a valid Repo360 slash command was detected ('true' or 'false')"
+    value: ${{ steps.parse.outputs.triggered }}
+  command:
+    description: "Parsed slash command (audit, activity, runners, finops, dora, bypass, all)"
+    value: ${{ steps.parse.outputs.command }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: "Set up Python"
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: "Parse Slash Command"
+      id: parse
+      shell: bash
+      env:
+        COMMENT_BODY: ${{ github.event.comment.body }}
+        DEFAULT_ORG: ${{ inputs.org }}
+      run: python "${{ github.action_path }}/scripts/parse_command.py"
+
+    - name: "Acknowledge Command on Comment"
+      if: steps.parse.outputs.triggered == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        REPO: ${{ github.repository }}
+        COMMENT_ID: ${{ github.event.comment.id }}
+      run: |
+        gh api "repos/${REPO}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes >/dev/null
+
+    - name: "Run Repo360 Audit"
+      if: steps.parse.outputs.triggered == 'true'
+      uses: Adithya-Meda/repo360@v1.3.2
+      with:
+        app_id: ${{ inputs.app_id }}
+        private_key: ${{ inputs.private_key }}
+        org: ${{ steps.parse.outputs.org }}
+        collect_audit: ${{ steps.parse.outputs.collect_audit }}
+        collect_activity: ${{ steps.parse.outputs.collect_activity }}
+        collect_runners: ${{ steps.parse.outputs.collect_runners }}
+        collect_finops: ${{ steps.parse.outputs.collect_finops }}
+        collect_dora: ${{ steps.parse.outputs.collect_dora }}
+        collect_bypass: ${{ steps.parse.outputs.collect_bypass }}
+        require_ai: "no"
+        output_dir: ${{ inputs.output_dir }}
+        upload_artifact: "false"
+
+    - name: "Upload Excel Report Artifact"
+      if: steps.parse.outputs.triggered == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
+        path: ${{ inputs.output_dir }}/*.xlsx
+        retention-days: ${{ inputs.retention_days }}
+
+    - name: "Set up Node.js for Copilot CLI"
+      if: steps.parse.outputs.triggered == 'true'
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: "Install Copilot CLI & Python Dependencies"
+      if: steps.parse.outputs.triggered == 'true'
+      shell: bash
+      run: |
+        npm install -g @github/copilot
+        python -m pip install -r "${{ github.action_path }}/requirements.txt"
+
+    - name: "Generate Copilot Executive Summary"
+      if: steps.parse.outputs.triggered == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        REPO360_COMMAND: ${{ steps.parse.outputs.command }}
+        OUTPUT_DIR: ${{ inputs.output_dir }}
+        ARTIFACT_NAME: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
+        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        COPILOT_MODEL: ${{ inputs.copilot_model }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: python "${{ github.action_path }}/scripts/summarize_with_copilot.py"
+
+    - name: "Post Summary & Artifact Link to Issue"
+      if: steps.parse.outputs.triggered == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: |
+        gh issue comment "$ISSUE_NUMBER" --body-file "$SUMMARY_PATH"

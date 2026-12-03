@@ -10,107 +10,23 @@ permissions:
   copilot-requests: write
 
 jobs:
-  parse:
-    name: "Parse Slash Command"
+  chatops:
+    name: "Run Repo360 ChatOps"
     if: >-
       !github.event.issue.pull_request &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
-    outputs:
-      triggered: ${{ steps.parse.outputs.triggered }}
-      command: ${{ steps.parse.outputs.command }}
-      org: ${{ steps.parse.outputs.org }}
-      collect_audit: ${{ steps.parse.outputs.collect_audit }}
-      collect_activity: ${{ steps.parse.outputs.collect_activity }}
-      collect_runners: ${{ steps.parse.outputs.collect_runners }}
-      collect_finops: ${{ steps.parse.outputs.collect_finops }}
-      collect_dora: ${{ steps.parse.outputs.collect_dora }}
-      collect_bypass: ${{ steps.parse.outputs.collect_bypass }}
-    steps:
-      - name: "Checkout ChatOps Repository"
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: "Set up Python"
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: "Parse Issue Comment"
-        id: parse
-        env:
-          COMMENT_BODY: ${{ github.event.comment.body }}
-          DEFAULT_ORG: ${{ vars.REPO360_ORG }}
-        run: python scripts/parse_command.py
-
-  execute:
-    name: "Run Repo360 & Copilot Summary"
-    needs: parse
-    if: needs.parse.outputs.triggered == 'true'
-    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: "Acknowledge Command on Comment"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          COMMENT_ID: ${{ github.event.comment.id }}
-        run: |
-          gh api "repos/${REPO}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes >/dev/null
-
-      - name: "Checkout ChatOps Repository"
+      - name: "Checkout Action"
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: "Run Repo360 Audit"
-        uses: Adithya-Meda/repo360@v1.3.2
+      - name: "Execute Repo360 ChatOps"
+        uses: ./
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          org: ${{ needs.parse.outputs.org }}
-          collect_audit: ${{ needs.parse.outputs.collect_audit }}
-          collect_activity: ${{ needs.parse.outputs.collect_activity }}
-          collect_runners: ${{ needs.parse.outputs.collect_runners }}
-          collect_finops: ${{ needs.parse.outputs.collect_finops }}
-          collect_dora: ${{ needs.parse.outputs.collect_dora }}
-          collect_bypass: ${{ needs.parse.outputs.collect_bypass }}
-          require_ai: "no"
-          output_dir: "./repo360-output"
-          upload_artifact: "false"
-
-      - name: "Upload Excel Report Artifact"
-        uses: actions/upload-artifact@v4
-        with:
-          name: repo360-${{ needs.parse.outputs.command }}-run-${{ github.run_id }}
-          path: ./repo360-output/*.xlsx
-          retention-days: 60
-
-      - name: "Set up Node.js for Copilot CLI"
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: "Install Copilot CLI & Python SDK"
-        run: |
-          npm install -g @github/copilot
-          python -m pip install -r requirements.txt
-
-      - name: "Generate Copilot Executive Summary"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO360_COMMAND: ${{ needs.parse.outputs.command }}
-          OUTPUT_DIR: "./repo360-output"
-          ARTIFACT_NAME: repo360-${{ needs.parse.outputs.command }}-run-${{ github.run_id }}
-          RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          COPILOT_MODEL: ${{ vars.COPILOT_MODEL || 'claude-sonnet-4.5' }}
-          SUMMARY_PATH: "summary.md"
-        run: python scripts/summarize_with_copilot.py
-
-      - name: "Post Summary & Artifact Link to Issue"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: |
-          gh issue comment "$ISSUE_NUMBER" --body-file summary.md
+          org: ${{ vars.REPO360_ORG }}
+          copilot_model: ${{ vars.COPILOT_MODEL || 'claude-sonnet-4.5' }}
