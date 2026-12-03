@@ -93,6 +93,14 @@ def _escape_md_cell(text: str) -> str:
     return str(text).replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip()
 
 
+SEVERITY_ICONS: Dict[str, str] = {
+    "Critical": "🔴",
+    "High": "🟠",
+    "Medium": "🟡",
+    "Low": "🟢",
+}
+
+
 def render_structured_markdown(
     command: str,
     raw_ai_output: str,
@@ -124,12 +132,12 @@ def render_structured_markdown(
     risks = payload.get("top_risks", []) or []
     actions = payload.get("recommended_actions", []) or []
 
-    lines: List[str] = [f"## Repo360 `/{command}` Copilot Executive Summary", ""]
+    lines: List[str] = [f"## 📊 Repo360 `/{command}` Copilot Executive Summary", ""]
     if scope:
         lines.extend([f"**Scope:** {scope}", ""])
 
     if metrics:
-        lines.extend(["### Key Metrics", "| Metric | Value |", "| :--- | :--- |"])
+        lines.extend(["### 📈 Key Metrics", "| Metric | Value |", "| :--- | :--- |"])
         for item in metrics:
             m = _escape_md_cell(item.get("metric", ""))
             v = _escape_md_cell(item.get("value", ""))
@@ -138,17 +146,18 @@ def render_structured_markdown(
         lines.append("")
 
     if risks:
-        lines.extend(["### Top Risks & Opportunities", "| Severity | Finding | Impact |", "| :--- | :--- | :--- |"])
+        lines.extend(["### ⚠️ Top Risks & Opportunities", "| Severity | Finding | Impact |", "| :--- | :--- | :--- |"])
         for item in risks:
             sev = _escape_md_cell(item.get("severity", "Medium"))
+            icon = SEVERITY_ICONS.get(sev, "🟡")
             fnd = _escape_md_cell(item.get("finding", ""))
             imp = _escape_md_cell(item.get("impact", ""))
             if fnd:
-                lines.append(f"| **{sev}** | {fnd} | {imp} |")
+                lines.append(f"| {icon} **{sev}** | {fnd} | {imp} |")
         lines.append("")
 
     if actions:
-        lines.append("### Recommended Next Actions *(Advisory)*")
+        lines.append("### ✅ Recommended Next Actions *(Advisory)*")
         for idx, act in enumerate(actions, start=1):
             lines.append(f"{idx}. {_escape_md_cell(act)}")
         lines.append("")
@@ -156,7 +165,7 @@ def render_structured_markdown(
     lines.extend(
         [
             "---",
-            "### Generated Workbooks",
+            "### 📎 Generated Workbooks",
             file_list,
             "",
             f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}",

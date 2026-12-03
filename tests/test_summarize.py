@@ -48,9 +48,9 @@ def test_render_structured_markdown_from_json(tmp_path: Path) -> None:
         run_url="https://github.com/org/repo/actions/runs/123",
         artifact_name="repo360-audit-run-123",
     )
-    assert "## Repo360 `/audit` Copilot Executive Summary" in md
+    assert f"## 📊 Repo360 `/audit` Copilot Executive Summary" in md
     assert "| Metric | Value |" in md
     assert "| Repositories Audited | 301 |" in md
-    assert "| **Critical** | Secret Scanning Push Protection disabled org-wide | 301 repositories exposed |" in md
+    assert "| 🔴 **Critical** | Secret Scanning Push Protection disabled org-wide | 301 repositories exposed |" in md
     assert "1. Enable Secret Scanning Push Protection at the organization level." in md
     assert "`repo360_audit.xlsx`" in md
