@@ -1,5 +1,5 @@
 name: "Repo360 ChatOps"
-description: "Run Repo360 audits from GitHub Issue slash commands and post a Copilot-generated executive summary with Excel report artifacts."
+description: "Self-contained Repo360 governance & engineering intelligence action triggered by GitHub Issue slash commands with Copilot executive summaries."
 author: "Adithya Meda"
 
 inputs:
@@ -64,22 +64,50 @@ runs:
       run: |
         gh api "repos/${REPO}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes >/dev/null
 
+    - name: "Set up Node.js for Copilot CLI"
+      if: steps.parse.outputs.triggered == 'true'
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: "Install Repo360, Copilot CLI & Dependencies"
+      if: steps.parse.outputs.triggered == 'true'
+      shell: bash
+      run: |
+        npm install -g @github/copilot
+        python -m pip install --upgrade pip
+        python -m pip install "${{ github.action_path }}" -r "${{ github.action_path }}/requirements.txt"
+        repo360 version
+
     - name: "Run Repo360 Audit"
       if: steps.parse.outputs.triggered == 'true'
-      uses: Adithya-Meda/repo360@v1.3.2
-      with:
-        app_id: ${{ inputs.app_id }}
-        private_key: ${{ inputs.private_key }}
-        org: ${{ steps.parse.outputs.org }}
-        collect_audit: ${{ steps.parse.outputs.collect_audit }}
-        collect_activity: ${{ steps.parse.outputs.collect_activity }}
-        collect_runners: ${{ steps.parse.outputs.collect_runners }}
-        collect_finops: ${{ steps.parse.outputs.collect_finops }}
-        collect_dora: ${{ steps.parse.outputs.collect_dora }}
-        collect_bypass: ${{ steps.parse.outputs.collect_bypass }}
-        require_ai: "no"
-        output_dir: ${{ inputs.output_dir }}
-        upload_artifact: "false"
+      shell: bash
+      env:
+        PYTHONUTF8: "1"
+        PYTHONIOENCODING: "utf-8"
+        REPO360_APP_ID: ${{ inputs.app_id }}
+        REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
+        INPUT_ORG: ${{ steps.parse.outputs.org }}
+        INPUT_OUTPUT_DIR: ${{ inputs.output_dir }}
+        INPUT_COLLECT_AUDIT: ${{ steps.parse.outputs.collect_audit }}
+        INPUT_COLLECT_ACTIVITY: ${{ steps.parse.outputs.collect_activity }}
+        INPUT_COLLECT_RUNNERS: ${{ steps.parse.outputs.collect_runners }}
+        INPUT_COLLECT_FINOPS: ${{ steps.parse.outputs.collect_finops }}
+        INPUT_COLLECT_DORA: ${{ steps.parse.outputs.collect_dora }}
+        INPUT_COLLECT_BYPASS: ${{ steps.parse.outputs.collect_bypass }}
+      run: |
+        COMMON_ARGS=(--output-dir "$INPUT_OUTPUT_DIR" --require-ai no)
+        if [ -n "$INPUT_ORG" ]; then
+          COMMON_ARGS+=(--org "$INPUT_ORG")
+        fi
+
+        [ "$INPUT_COLLECT_AUDIT" = "true" ] && repo360 audit "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_ACTIVITY" = "true" ] && repo360 activity "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_RUNNERS" = "true" ] && repo360 runners "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_FINOPS" = "true" ] && repo360 finops "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_DORA" = "true" ] && repo360 dora "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_BYPASS" = "true" ] && repo360 bypass "${COMMON_ARGS[@]}"
+        true
 
     - name: "Upload Excel Report Artifact"
       if: steps.parse.outputs.triggered == 'true'
@@ -88,19 +116,6 @@ runs:
         name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
         path: ${{ inputs.output_dir }}/*.xlsx
         retention-days: ${{ inputs.retention_days }}
-
-    - name: "Set up Node.js for Copilot CLI"
-      if: steps.parse.outputs.triggered == 'true'
-      uses: actions/setup-node@v4
-      with:
-        node-version: "22"
-
-    - name: "Install Copilot CLI & Python Dependencies"
-      if: steps.parse.outputs.triggered == 'true'
-      shell: bash
-      run: |
-        npm install -g @github/copilot
-        python -m pip install -r "${{ github.action_path }}/requirements.txt"
 
     - name: "Generate Copilot Executive Summary"
       if: steps.parse.outputs.triggered == 'true'

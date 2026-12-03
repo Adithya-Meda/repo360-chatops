@@ -2,7 +2,7 @@
 
 Trigger [Repo360](https://github.com/Adithya-Meda/repo360) audits directly from GitHub Issues using slash commands and summarize findings with **GitHub Copilot credits** (no external AI API key required).
 
-Packaged as a **single-step Composite Action (`action.yml`)** so any client repo only needs one short workflow YAML file.
+Packaged as a **self-contained Composite Action (`action.yml`)** with the full `repo360` codebase included — no external action dependencies, and any client repo only needs one short workflow YAML file.
 
 ## Client Setup (1 File, Zero Scripts)
 
