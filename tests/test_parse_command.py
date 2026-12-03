@@ -1,0 +1,26 @@
+"""Unit tests for Repo360 ChatOps slash-command parsing."""
+
+from scripts.parse_command import parse_comment
+
+
+def test_parse_finops_command() -> None:
+    parsed = parse_comment("/finops")
+    assert parsed.triggered is True
+    assert parsed.command == "finops"
+    assert parsed.flags["collect_finops"] == "true"
+    assert parsed.flags["collect_dora"] == "false"
+
+
+def test_parse_all_with_org_flag() -> None:
+    parsed = parse_comment("/all --org OrgAlpha,OrgBeta\nPlease run full audit.")
+    assert parsed.triggered is True
+    assert parsed.command == "all"
+    assert parsed.org == "OrgAlpha,OrgBeta"
+    assert all(val == "true" for val in parsed.flags.values())
+
+
+def test_reject_non_command_or_injection() -> None:
+    assert parse_comment("Can we run /finops later?").triggered is False
+    parsed = parse_comment("/dora --org $(rm -rf /)")
+    assert parsed.triggered is True
+    assert parsed.org == ""
