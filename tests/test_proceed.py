@@ -1,12 +1,26 @@
 """Unit tests for `/proceed` autonomous remediation helpers."""
 
-from scripts.proceed_remediate import CHECK_FILE_MAP, render_proceed_summary
+from unittest.mock import patch
+
+from scripts.proceed_remediate import ALL_CHECKS, CHECK_FILE_MAP, pin_workflow_shas, render_proceed_summary
 
 
 def test_check_file_map_contains_safe_remediations() -> None:
     assert "codeowners" in CHECK_FILE_MAP
     assert "dependabot" in CHECK_FILE_MAP
     assert CHECK_FILE_MAP["codeowners"][0] == ".github/CODEOWNERS"
+    assert "sha_pinning" in ALL_CHECKS
+    assert "concurrency" in ALL_CHECKS
+    assert "workflow_retention" in ALL_CHECKS
+
+
+def test_pin_workflow_shas_rewrites_unpinned_tags() -> None:
+    sample = "steps:\n  - uses: actions/checkout@v4\n  - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5\n"
+    with patch("scripts.proceed_remediate._resolve_action_sha", return_value="11d5960a326750d5838078e36cf38b85af677262"):
+        updated, changed = pin_workflow_shas(sample, token="dummy")
+    assert changed is True
+    assert "actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4" in updated
+    assert "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5" in updated
 
 
 def test_render_proceed_summary_formats_table() -> None:

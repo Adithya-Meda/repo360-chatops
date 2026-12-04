@@ -6,6 +6,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -16,6 +17,8 @@ from repo360.auth.github_app_auth import GitHubAppAuth
 
 MAX_REPOS_PER_RUN = 3
 REQUEST_TIMEOUT = 30
+_USES_RE = re.compile(r"^(\s*(?:-\s*)?uses:\s*)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)@([^\s#]+)(.*)$")
+_HEX40_RE = re.compile(r"^[0-9a-f]{40}$", re.IGNORECASE)
 
 CHECK_FILE_MAP: Dict[str, Tuple[str, str]] = {
     "codeowners": (".github/CODEOWNERS", "Add CODEOWNERS for review governance"),
@@ -26,6 +29,14 @@ CHECK_FILE_MAP: Dict[str, Tuple[str, str]] = {
     "devcontainer": (".devcontainer/devcontainer.json", "Add DevContainer onboarding configuration"),
     "pre_commit": (".pre-commit-config.yaml", "Add pre-commit hook configuration"),
 }
+
+WORKFLOW_CHECK_TITLES: Dict[str, str] = {
+    "sha_pinning": "Pin GitHub Actions to immutable commit SHAs",
+    "concurrency": "Add concurrency cancel-in-progress and timeout-minutes to workflows",
+    "workflow_retention": "Set retention-days on actions/upload-artifact steps",
+}
+
+ALL_CHECKS = sorted(list(CHECK_FILE_MAP.keys()) + list(WORKFLOW_CHECK_TITLES.keys()))
 
 PLAN_SCHEMA: Dict[str, Any] = {
     "type": "object",
@@ -42,7 +53,7 @@ PLAN_SCHEMA: Dict[str, Any] = {
                     "repo": {"type": "string"},
                     "checks": {
                         "type": "array",
-                        "items": {"type": "string", "enum": sorted(CHECK_FILE_MAP.keys())},
+                        "items": {"type": "string", "enum": ALL_CHECKS},
                     },
                 },
             },
@@ -214,6 +225,155 @@ def file_exists_on_branch(api_base: str, owner: str, repo: str, path: str, branc
     return resp.status_code == 200
 
 
+def _resolve_action_sha(action_slug: str, ref: str, token: str, cache: Dict[str, str]) -> Optional[str]:
+    """Resolve an external GitHub Action tag/branch to its 40-char commit SHA."""
+    parts = action_slug.split("/")
+    if len(parts) < 2:
+        return None
+    repo_slug = f"{parts[0]}/{parts[1]}"
+    cache_key = f"{repo_slug}@{ref}"
+    if cache_key in cache:
+        return cache[cache_key]
+    resp = requests.get(
+        f"https://api.github.com/repos/{repo_slug}/commits/{ref}",
+        headers=_gh_headers(token),
+        timeout=REQUEST_TIMEOUT,
+    )
+    if resp.ok:
+        sha = (resp.json().get("sha") or "").strip()
+        if _HEX40_RE.match(sha):
+            cache[cache_key] = sha
+            return sha
+    return None
+
+
+def pin_workflow_shas(yaml_text: str, token: str) -> Tuple[str, bool]:
+    """Deterministically pin unpinned third-party `uses:` tags in a workflow YAML to commit SHAs."""
+    cache: Dict[str, str] = {}
+    changed = False
+    out_lines: List[str] = []
+    for line in yaml_text.splitlines():
+        m = _USES_RE.match(line)
+        if m:
+            prefix, slug, ref, suffix = m.groups()
+            if not _HEX40_RE.match(ref):
+                sha = _resolve_action_sha(slug, ref, token, cache)
+                if sha:
+                    comment = suffix.strip() or f"# {ref}"
+                    if not comment.startswith("#"):
+                        comment = f"# {ref} {comment}"
+                    line = f"{prefix}{slug}@{sha} {comment}"
+                    changed = True
+        out_lines.append(line)
+    return ("\n".join(out_lines) + "\n", changed)
+
+
+def list_workflow_files(api_base: str, owner: str, repo: str, branch: str, token: str) -> List[Dict[str, str]]:
+    """Fetch `.github/workflows/*.yml` and `*.yaml` files with their decoded contents and blob SHAs."""
+    headers = _gh_headers(token)
+    resp = requests.get(
+        f"{api_base}/repos/{owner}/{repo}/contents/.github/workflows?ref={branch}",
+        headers=headers,
+        timeout=REQUEST_TIMEOUT,
+    )
+    if not resp.ok or not isinstance(resp.json(), list):
+        return []
+    files: List[Dict[str, str]] = []
+    for entry in resp.json():
+        name = entry.get("name", "")
+        if not name.endswith((".yml", ".yaml")):
+            continue
+        f_resp = requests.get(
+            f"{api_base}/repos/{owner}/{repo}/contents/{entry['path']}?ref={branch}",
+            headers=headers,
+            timeout=REQUEST_TIMEOUT,
+        )
+        if not f_resp.ok:
+            continue
+        data = f_resp.json()
+        raw_b64 = data.get("content", "")
+        decoded = base64.b64decode(raw_b64).decode("utf-8", errors="replace")
+        files.append({"path": entry["path"], "sha": data["sha"], "content": decoded})
+    return files
+
+
+def open_multi_file_pr(
+    api_base: str,
+    owner: str,
+    repo: str,
+    default_branch: str,
+    check: str,
+    title: str,
+    file_updates: List[Dict[str, Optional[str]]],
+    rationale: str,
+    run_id: str,
+    token: str,
+    issue_url: str,
+) -> str:
+    """Create a branch, commit one or more file updates/creations, and open a Pull Request."""
+    headers = _gh_headers(token)
+    ref_resp = requests.get(
+        f"{api_base}/repos/{owner}/{repo}/git/ref/heads/{default_branch}",
+        headers=headers,
+        timeout=REQUEST_TIMEOUT,
+    )
+    ref_resp.raise_for_status()
+    base_sha = ref_resp.json()["object"]["sha"]
+
+    branch_name = f"repo360/remediate-{check.replace('_', '-')}-{run_id}"
+    create_ref = requests.post(
+        f"{api_base}/repos/{owner}/{repo}/git/refs",
+        headers=headers,
+        json={"ref": f"refs/heads/{branch_name}", "sha": base_sha},
+        timeout=REQUEST_TIMEOUT,
+    )
+    if create_ref.status_code not in (200, 201):
+        raise RuntimeError(f"Failed to create branch '{branch_name}': {create_ref.status_code} {create_ref.text}")
+
+    changed_paths: List[str] = []
+    for item in file_updates:
+        fpath = str(item["path"])
+        encoded = base64.b64encode(str(item["content"]).encode("utf-8")).decode("ascii")
+        payload: Dict[str, Any] = {
+            "message": f"chore(repo360): {title}",
+            "content": encoded,
+            "branch": branch_name,
+        }
+        if item.get("sha"):
+            payload["sha"] = item["sha"]
+        put_resp = requests.put(
+            f"{api_base}/repos/{owner}/{repo}/contents/{fpath}",
+            headers=headers,
+            json=payload,
+            timeout=REQUEST_TIMEOUT,
+        )
+        if put_resp.status_code not in (200, 201):
+            raise RuntimeError(f"Failed to update '{fpath}': {put_resp.status_code} {put_resp.text}")
+        changed_paths.append(f"`{fpath}`")
+
+    pr_body = (
+        f"## Automated Repo360 Remediation (`{check}`)\n\n"
+        f"- **Files Updated:** {', '.join(changed_paths)}\n"
+        f"- **Rationale:** {rationale}\n"
+        f"- **Triggered From:** {issue_url}\n\n"
+        f"> **Advisory Only:** Review the generated changes carefully before merging."
+    )
+    pr_resp = requests.post(
+        f"{api_base}/repos/{owner}/{repo}/pulls",
+        headers=headers,
+        json={
+            "title": f"chore(repo360): {title}",
+            "head": branch_name,
+            "base": default_branch,
+            "body": pr_body,
+        },
+        timeout=REQUEST_TIMEOUT,
+    )
+    if pr_resp.status_code not in (200, 201):
+        raise RuntimeError(f"Failed to open PR: {pr_resp.status_code} {pr_resp.text}")
+    return pr_resp.json()["html_url"]
+
+
 def open_remediation_pr(
     api_base: str,
     owner: str,
@@ -339,6 +499,59 @@ def main() -> int:
         repo_ctx = gather_repo_context(api_base, owner, repo_name, token)
 
         for check in target.get("checks", []):
+            if check in WORKFLOW_CHECK_TITLES:
+                wf_files = list_workflow_files(api_base, owner, repo_name, default_branch, token)
+                if not wf_files:
+                    results.append(
+                        {"repo": full_name, "check": check, "file": ".github/workflows/", "status": "ℹ️ No Workflows Found", "pr": "—"}
+                    )
+                    continue
+                updates: List[Dict[str, Optional[str]]] = []
+                for wf in wf_files:
+                    if check == "sha_pinning":
+                        new_text, changed = pin_workflow_shas(wf["content"], token)
+                    else:
+                        wf_prompt = (
+                            f"Update this GitHub Actions workflow YAML ONLY for `{check}`:\n"
+                            f"- If `concurrency`: add top-level `concurrency: {{ group: ${{{{ github.workflow }}}}-${{{{ github.ref }}}}, cancel-in-progress: true }}` if missing, and `timeout-minutes: 30` on jobs lacking `timeout-minutes`.\n"
+                            f"- If `workflow_retention`: add `retention-days: 14` (or user-specified days) under `actions/upload-artifact` `with:` blocks lacking `retention-days`.\n"
+                            f"- Preserve all other jobs, triggers, and formatting.\n"
+                            f"User instruction: {user_instruction or 'standard best practice'}\n\n"
+                            f"File `{wf['path']}`:\n```yaml\n{wf['content']}\n```"
+                        )
+                        gen = asyncio.run(_copilot_json(wf_prompt, FILE_GEN_SCHEMA, model))
+                        new_text = (gen.get("content") or "").strip() + "\n"
+                        changed = bool(new_text.strip()) and new_text.strip() != wf["content"].strip()
+                    if changed:
+                        updates.append({"path": wf["path"], "sha": wf["sha"], "content": new_text})
+                if not updates:
+                    results.append(
+                        {"repo": full_name, "check": check, "file": ".github/workflows/*.yml", "status": "ℹ️ Already Compliant", "pr": "—"}
+                    )
+                    continue
+                try:
+                    pr_url = open_multi_file_pr(
+                        api_base=api_base,
+                        owner=owner,
+                        repo=repo_name,
+                        default_branch=default_branch,
+                        check=check,
+                        title=WORKFLOW_CHECK_TITLES[check],
+                        file_updates=updates,
+                        rationale=f"Applied {check} across {len(updates)} workflow file(s).",
+                        run_id=run_id,
+                        token=token,
+                        issue_url=issue_url,
+                    )
+                    results.append(
+                        {"repo": full_name, "check": check, "file": f"{len(updates)} workflow(s)", "status": "✅ PR Opened", "pr": pr_url}
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    results.append(
+                        {"repo": full_name, "check": check, "file": ".github/workflows/*.yml", "status": f"❌ {type(exc).__name__}: {exc}", "pr": "—"}
+                    )
+                continue
+
             if check not in CHECK_FILE_MAP:
                 continue
             file_path, _ = CHECK_FILE_MAP[check]
