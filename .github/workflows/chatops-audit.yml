@@ -1,28 +1,13 @@
-name: "Repo360 ChatOps"
+I couldn’t edit the file directly in this session. Add `concurrency` after `permissions`, and set the job timeout:
 
-on:
-  issue_comment:
-    types: [created]
-
-permissions:
-  contents: read
-  issues: write
-  copilot-requests: write
+```yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   chatops:
     name: "Run Repo360 ChatOps"
     runs-on: ubuntu-latest
-    steps:
-      - name: "Checkout Action"
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - name: "Execute Repo360 ChatOps"
-        uses: ./
-        with:
-          app_id: ${{ vars.REPO360_APP_ID }}
-          private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          org: ${{ vars.REPO360_ORG }}
-          copilot_model: ${{ vars.COPILOT_MODEL }}
+    timeout-minutes: 30
+```
