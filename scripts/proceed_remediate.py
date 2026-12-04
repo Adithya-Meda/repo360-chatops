@@ -319,7 +319,7 @@ def main() -> int:
     model = os.environ.get("COPILOT_MODEL", "").strip()
     summary_path = Path(os.environ.get("SUMMARY_PATH", "summary.md"))
 
-    auth = GitHubAppAuth(app_id=app_id, private_key_or_path=private_key, api_base_url=api_base)
+    auth = GitHubAppAuth(app_id=app_id, private_key=private_key, api_base_url=api_base)
     repos = discover_accessible_repos(auth, api_base, org_filter)
     issue_context = fetch_issue_context(api_base, gh_repo, issue_number, gh_token)
     plan = resolve_remediation_plan(user_instruction, issue_context, sorted(repos.keys()), model)
