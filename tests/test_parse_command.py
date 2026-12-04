@@ -6,6 +6,7 @@ from scripts.parse_command import parse_comment
 def test_parse_finops_command() -> None:
     parsed = parse_comment("/finops")
     assert parsed.triggered is True
+    assert parsed.mode == "audit"
     assert parsed.command == "finops"
     assert parsed.flags["collect_finops"] == "true"
     assert parsed.flags["collect_dora"] == "false"
@@ -14,9 +15,19 @@ def test_parse_finops_command() -> None:
 def test_parse_all_with_org_flag() -> None:
     parsed = parse_comment("/all --org OrgAlpha,OrgBeta\nPlease run full audit.")
     assert parsed.triggered is True
+    assert parsed.mode == "audit"
     assert parsed.command == "all"
     assert parsed.org == "OrgAlpha,OrgBeta"
     assert all(val == "true" for val in parsed.flags.values())
+
+
+def test_parse_proceed_command() -> None:
+    parsed = parse_comment("/proceed add codeowners for repo360-chatops")
+    assert parsed.triggered is True
+    assert parsed.mode == "proceed"
+    assert parsed.command == "proceed"
+    assert parsed.comment_rest == "add codeowners for repo360-chatops"
+    assert all(val == "false" for val in parsed.flags.values())
 
 
 def test_reject_non_command_or_injection() -> None:

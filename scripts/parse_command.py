@@ -8,8 +8,12 @@ import sys
 from dataclasses import dataclass
 from typing import Dict
 
-SUPPORTED_COMMANDS = ("audit", "activity", "runners", "finops", "dora", "bypass", "all")
-_CMD_RE = re.compile(r"^/(audit|activity|runners|finops|dora|bypass|all)(?:\s+(.*))?$", re.IGNORECASE)
+AUDIT_COMMANDS = ("audit", "activity", "runners", "finops", "dora", "bypass", "all")
+ALL_COMMANDS = AUDIT_COMMANDS + ("proceed",)
+_CMD_RE = re.compile(
+    r"^/(audit|activity|runners|finops|dora|bypass|all|proceed)(?:\s+(.*))?$",
+    re.IGNORECASE,
+)
 _ORG_FLAG_RE = re.compile(r"(?:^|\s)--org(?:=|\s+)([A-Za-z0-9][A-Za-z0-9,._-]*)(?:\s|$)")
 
 
@@ -18,48 +22,74 @@ class ParsedCommand:
     """Structured result of parsing a slash command."""
 
     triggered: bool
+    mode: str
     command: str
     org: str
+    comment_rest: str
     flags: Dict[str, str]
 
 
 def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
     """Parse the first line of an issue comment for a supported Repo360 slash command."""
-    first_line = (body or "").strip().splitlines()[0].strip() if (body or "").strip() else ""
+    stripped = (body or "").strip()
+    lines = stripped.splitlines() if stripped else []
+    first_line = lines[0].strip() if lines else ""
     match = _CMD_RE.match(first_line)
     if not match:
         return ParsedCommand(
             triggered=False,
+            mode="",
             command="",
             org="",
-            flags={f"collect_{c}": "false" for c in SUPPORTED_COMMANDS if c != "all"},
+            comment_rest="",
+            flags={f"collect_{c}": "false" for c in AUDIT_COMMANDS if c != "all"},
         )
 
     cmd = match.group(1).lower()
-    rest = (match.group(2) or "").strip()
-    org_match = _ORG_FLAG_RE.search(rest)
+    rest_first = (match.group(2) or "").strip()
+    extra_lines = "\n".join(lines[1:]).strip()
+    comment_rest = f"{rest_first}\n{extra_lines}".strip() if extra_lines else rest_first
+
+    org_match = _ORG_FLAG_RE.search(rest_first)
     org = org_match.group(1).strip(",") if org_match else default_org.strip()
 
-    flags = {
-        f"collect_{name}": ("true" if (cmd == "all" or cmd == name) else "false")
-        for name in SUPPORTED_COMMANDS
-        if name != "all"
-    }
-    return ParsedCommand(triggered=True, command=cmd, org=org, flags=flags)
+    if cmd == "proceed":
+        mode = "proceed"
+        flags = {f"collect_{name}": "false" for name in AUDIT_COMMANDS if name != "all"}
+    else:
+        mode = "audit"
+        flags = {
+            f"collect_{name}": ("true" if (cmd == "all" or cmd == name) else "false")
+            for name in AUDIT_COMMANDS
+            if name != "all"
+        }
+
+    return ParsedCommand(
+        triggered=True,
+        mode=mode,
+        command=cmd,
+        org=org,
+        comment_rest=comment_rest,
+        flags=flags,
+    )
 
 
 def write_github_outputs(parsed: ParsedCommand, output_path: str) -> None:
-    """Write parsed fields to GITHUB_OUTPUT safely."""
-    lines = [
+    """Write parsed fields to GITHUB_OUTPUT safely (multiline-safe)."""
+    single_lines = [
         f"triggered={'true' if parsed.triggered else 'false'}",
+        f"mode={parsed.mode}",
         f"command={parsed.command}",
         f"org={parsed.org}",
     ]
     for key, val in parsed.flags.items():
-        lines.append(f"{key}={val}")
+        single_lines.append(f"{key}={val}")
 
     with open(output_path, "a", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+        fh.write("\n".join(single_lines) + "\n")
+        fh.write("comment_rest<<__REPO360_EOF__\n")
+        fh.write(parsed.comment_rest + "\n")
+        fh.write("__REPO360_EOF__\n")
 
 
 def main() -> int:

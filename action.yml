@@ -1,5 +1,5 @@
 name: "Repo360 ChatOps"
-description: "Self-contained Repo360 governance & engineering intelligence action triggered by GitHub Issue slash commands with Copilot executive summaries."
+description: "Self-contained Repo360 governance & engineering intelligence action triggered by GitHub Issue slash commands with Copilot summaries and `/proceed` PR remediation."
 author: "Adithya Meda"
 
 inputs:
@@ -35,7 +35,7 @@ outputs:
     description: "Whether a valid Repo360 slash command was detected ('true' or 'false')"
     value: ${{ steps.parse.outputs.triggered }}
   command:
-    description: "Parsed slash command (audit, activity, runners, finops, dora, bypass, all)"
+    description: "Parsed slash command (audit, activity, runners, finops, dora, bypass, all, proceed)"
     value: ${{ steps.parse.outputs.command }}
 
 runs:
@@ -69,7 +69,7 @@ runs:
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         COMMAND: ${{ steps.parse.outputs.command }}
       run: |
-        gh issue comment "$ISSUE_NUMBER" --body "Running Repo360 \`/${COMMAND}\`... Executive summary and \`.xlsx\` artifact link will be posted here once complete."
+        gh issue comment "$ISSUE_NUMBER" --body "Running Repo360 \`/${COMMAND}\`... Results will be posted here once complete."
 
     - name: "Set up Node.js for Copilot CLI"
       if: steps.parse.outputs.triggered == 'true'
@@ -87,7 +87,7 @@ runs:
         repo360 version
 
     - name: "Run Repo360 Audit"
-      if: steps.parse.outputs.triggered == 'true'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
       shell: bash
       env:
         PYTHONUTF8: "1"
@@ -117,7 +117,7 @@ runs:
         true
 
     - name: "Upload Excel Report Artifact"
-      if: steps.parse.outputs.triggered == 'true'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
@@ -125,7 +125,7 @@ runs:
         retention-days: ${{ inputs.retention_days }}
 
     - name: "Generate Copilot Executive Summary"
-      if: steps.parse.outputs.triggered == 'true'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -137,7 +137,24 @@ runs:
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
       run: python "${{ github.action_path }}/scripts/summarize_with_copilot.py"
 
-    - name: "Post Summary & Artifact Link to Issue"
+    - name: "Run Autonomous /proceed Remediation"
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'proceed'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        REPO360_APP_ID: ${{ inputs.app_id }}
+        REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        ISSUE_URL: ${{ github.event.issue.html_url }}
+        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        INPUT_ORG: ${{ steps.parse.outputs.org }}
+        COMMENT_REST: ${{ steps.parse.outputs.comment_rest }}
+        COPILOT_MODEL: ${{ inputs.copilot_model }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: python "${{ github.action_path }}/scripts/proceed_remediate.py"
+
+    - name: "Post Result to Issue"
       if: steps.parse.outputs.triggered == 'true'
       shell: bash
       env:

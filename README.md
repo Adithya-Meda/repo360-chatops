@@ -58,5 +58,6 @@ Comment on any Issue:
 - `/activity` — Contributor activity and engagement metrics
 - `/bypass` — Push-protection and ruleset bypass ledger
 - `/all` — Run all 6 Repo360 modules
+- `/proceed` — Open human-reviewed remediation Pull Requests (e.g. `/proceed` or `/proceed add codeowners for my-repo`; requires `Contents: write` and `Pull requests: write` on the GitHub App)
 
 Optional org filter: `/finops --org OrgAlpha,OrgBeta`
