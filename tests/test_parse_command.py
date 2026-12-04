@@ -30,6 +30,13 @@ def test_parse_proceed_command() -> None:
     assert all(val == "false" for val in parsed.flags.values())
 
 
+def test_parse_proceed_with_owners_and_paths() -> None:
+    parsed = parse_comment("/proceed add codeowners for repo360-chatops: * @Adithya-Meda, /scripts/ @alice")
+    assert parsed.triggered is True
+    assert parsed.mode == "proceed"
+    assert "* @Adithya-Meda, /scripts/ @alice" in parsed.comment_rest
+
+
 def test_reject_non_command_or_injection() -> None:
     assert parse_comment("Can we run /finops later?").triggered is False
     parsed = parse_comment("/dora --org $(rm -rf /)")

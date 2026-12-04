@@ -352,6 +352,10 @@ def main() -> int:
                 f"Generate a clean, production-ready `{file_path}` file for `{check}`.\n\n"
                 f"{repo_ctx}\n\n"
                 f"User instruction: {user_instruction or 'standard best-practice baseline'}\n"
+                f"Rules:\n"
+                f"- If the user instruction specifies GitHub usernames/teams (e.g. `@user`, `@org/team`) or file/path patterns (e.g. `/scripts/`, `*.py`, `*`), you MUST use those exact owners and path mappings.\n"
+                f"- Otherwise fall back to the repository's top contributors or owner.\n"
+                f"- Do NOT invent usernames not present in the user instruction or repository context.\n"
                 f"Return valid JSON with `content` (exact file contents) and `rationale` (1 sentence)."
             )
             generated = asyncio.run(_copilot_json(gen_prompt, FILE_GEN_SCHEMA, model))
