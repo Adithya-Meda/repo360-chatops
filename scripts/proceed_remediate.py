@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
+import yaml
 
 from repo360.auth.github_app_auth import GitHubAppAuth
 
@@ -268,6 +269,18 @@ def pin_workflow_shas(yaml_text: str, token: str) -> Tuple[str, bool]:
     return ("\n".join(out_lines) + "\n", changed)
 
 
+def is_valid_workflow_yaml(text: str) -> bool:
+    """Validate that generated workflow content is parseable YAML with top-level jobs."""
+    stripped = (text or "").strip()
+    if not stripped or stripped.startswith("```"):
+        return False
+    try:
+        parsed = yaml.safe_load(stripped)
+    except yaml.YAMLError:
+        return False
+    return isinstance(parsed, dict) and isinstance(parsed.get("jobs"), dict)
+
+
 def list_workflow_files(api_base: str, owner: str, repo: str, branch: str, token: str) -> List[Dict[str, str]]:
     """Fetch `.github/workflows/*.yml` and `*.yaml` files with their decoded contents and blob SHAs."""
     headers = _gh_headers(token)
@@ -512,16 +525,20 @@ def main() -> int:
                         new_text, changed = pin_workflow_shas(wf["content"], token)
                     else:
                         wf_prompt = (
-                            f"Update this GitHub Actions workflow YAML ONLY for `{check}`:\n"
+                            f"You are generating the COMPLETE updated YAML text for `{wf['path']}` inside the JSON `content` field.\n"
+                            f"Do NOT attempt to edit files on disk or output prose/instructions or markdown ``` fences — return ONLY the full valid YAML file in `content`.\n"
+                            f"Apply ONLY `{check}`:\n"
                             f"- If `concurrency`: add top-level `concurrency: {{ group: ${{{{ github.workflow }}}}-${{{{ github.ref }}}}, cancel-in-progress: true }}` if missing, and `timeout-minutes: 30` on jobs lacking `timeout-minutes`.\n"
                             f"- If `workflow_retention`: add `retention-days: 14` (or user-specified days) under `actions/upload-artifact` `with:` blocks lacking `retention-days`.\n"
-                            f"- Preserve all other jobs, triggers, and formatting.\n"
+                            f"- Preserve all existing triggers, permissions, jobs, and steps verbatim.\n"
                             f"User instruction: {user_instruction or 'standard best practice'}\n\n"
-                            f"File `{wf['path']}`:\n```yaml\n{wf['content']}\n```"
+                            f"Original `{wf['path']}`:\n{wf['content']}"
                         )
                         gen = asyncio.run(_copilot_json(wf_prompt, FILE_GEN_SCHEMA, model))
                         new_text = (gen.get("content") or "").strip() + "\n"
-                        changed = bool(new_text.strip()) and new_text.strip() != wf["content"].strip()
+                        if not is_valid_workflow_yaml(new_text):
+                            raise RuntimeError(f"Generated invalid workflow YAML for {wf['path']}")
+                        changed = new_text.strip() != wf["content"].strip()
                     if changed:
                         updates.append({"path": wf["path"], "sha": wf["sha"], "content": new_text})
                 if not updates:
