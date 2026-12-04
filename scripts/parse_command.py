@@ -9,9 +9,9 @@ from dataclasses import dataclass
 from typing import Dict
 
 AUDIT_COMMANDS = ("audit", "activity", "runners", "finops", "dora", "bypass", "all")
-ALL_COMMANDS = AUDIT_COMMANDS + ("proceed",)
+ALL_COMMANDS = AUDIT_COMMANDS + ("go",)
 _CMD_RE = re.compile(
-    r"^/(audit|activity|runners|finops|dora|bypass|all|proceed)(?:\s+(.*))?$",
+    r"^/(audit|activity|runners|finops|dora|bypass|all|go)(?:\s+(.*))?$",
     re.IGNORECASE,
 )
 _ORG_FLAG_RE = re.compile(r"(?:^|\s)--org(?:=|\s+)([A-Za-z0-9][A-Za-z0-9,._-]*)(?:\s|$)")
@@ -53,8 +53,8 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
     org_match = _ORG_FLAG_RE.search(rest_first)
     org = org_match.group(1).strip(",") if org_match else default_org.strip()
 
-    if cmd == "proceed":
-        mode = "proceed"
+    if cmd == "go":
+        mode = "go"
         flags = {f"collect_{name}": "false" for name in AUDIT_COMMANDS if name != "all"}
     else:
         mode = "audit"

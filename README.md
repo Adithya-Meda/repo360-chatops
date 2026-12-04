@@ -58,9 +58,9 @@ Comment on any Issue:
 - `/activity` — Contributor activity and engagement metrics
 - `/bypass` — Push-protection and ruleset bypass ledger
 - `/all` — Run all 6 Repo360 modules
-- `/proceed` — Open human-reviewed remediation Pull Requests (requires `Contents: write` and `Pull requests: write`; workflow fixes also require `Workflows: write`):
+- `/go` — Open human-reviewed remediation Pull Requests (requires `Contents: write` and `Pull requests: write`; workflow fixes also require `Workflows: write`):
   - **Repo files:** `codeowners`, `dependabot`, `copilot_instructions`, `pull_request_template`, `issue_template`, `devcontainer`, `pre_commit`
   - **Workflow files:** `sha_pinning`, `concurrency`, `workflow_retention`
-  - Example: `/proceed add codeowners for my-repo with * @owner, /scripts/ @team`
+  - Example: `/go add codeowners for my-repo with * @owner, /scripts/ @team`
 
 Optional org filter: `/finops --org OrgAlpha,OrgBeta`

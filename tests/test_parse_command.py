@@ -21,19 +21,19 @@ def test_parse_all_with_org_flag() -> None:
     assert all(val == "true" for val in parsed.flags.values())
 
 
-def test_parse_proceed_command() -> None:
-    parsed = parse_comment("/proceed add codeowners for repo360-chatops")
+def test_parse_go_command() -> None:
+    parsed = parse_comment("/go add codeowners for repo360-chatops")
     assert parsed.triggered is True
-    assert parsed.mode == "proceed"
-    assert parsed.command == "proceed"
+    assert parsed.mode == "go"
+    assert parsed.command == "go"
     assert parsed.comment_rest == "add codeowners for repo360-chatops"
     assert all(val == "false" for val in parsed.flags.values())
 
 
-def test_parse_proceed_with_owners_and_paths() -> None:
-    parsed = parse_comment("/proceed add codeowners for repo360-chatops: * @Adithya-Meda, /scripts/ @alice")
+def test_parse_go_with_owners_and_paths() -> None:
+    parsed = parse_comment("/go add codeowners for repo360-chatops: * @Adithya-Meda, /scripts/ @alice")
     assert parsed.triggered is True
-    assert parsed.mode == "proceed"
+    assert parsed.mode == "go"
     assert "* @Adithya-Meda, /scripts/ @alice" in parsed.comment_rest
 
 

@@ -173,7 +173,7 @@ def resolve_remediation_plan(
     repo_list_str = "\n".join(f"- {r}" for r in accessible_repos[:100])
     prompt = (
         f"You are planning safe, human-reviewed Pull Request remediations for Repo360.\n"
-        f"User `/proceed` instruction: {user_instruction or '(no extra text — pick top safe fix from Issue context)'}\n\n"
+        f"User `/go` instruction: {user_instruction or '(no extra text — pick top safe fix from Issue context)'}\n\n"
         f"Recent Issue Context:\n{issue_context or '(none)'}\n\n"
         f"Accessible Repositories (choose ONLY exact `owner/repo` names from this list, max {MAX_REPOS_PER_RUN} repos):\n"
         f"{repo_list_str}\n\n"
@@ -461,7 +461,7 @@ def open_remediation_pr(
 def render_proceed_summary(results: List[Dict[str, str]], run_url: str) -> str:
     """Render a clean Markdown summary of `/proceed` PR outcomes."""
     lines = [
-        "## 🛠️ Repo360 `/proceed` Autonomous Remediation Summary",
+        "## 🛠️ Repo360 `/go` Autonomous Remediation Summary",
         "",
         "| Repository | Check | File | Status | Pull Request |",
         "| :--- | :--- | :--- | :--- | :--- |",

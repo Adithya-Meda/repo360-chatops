@@ -1,5 +1,5 @@
 name: "Repo360 ChatOps"
-description: "Self-contained Repo360 governance & engineering intelligence action triggered by GitHub Issue slash commands with Copilot summaries and `/proceed` PR remediation."
+description: "Self-contained Repo360 governance & engineering intelligence action triggered by GitHub Issue slash commands with Copilot summaries and `/go` PR remediation."
 author: "Adithya Meda"
 
 inputs:
@@ -35,7 +35,7 @@ outputs:
     description: "Whether a valid Repo360 slash command was detected ('true' or 'false')"
     value: ${{ steps.parse.outputs.triggered }}
   command:
-    description: "Parsed slash command (audit, activity, runners, finops, dora, bypass, all, proceed)"
+    description: "Parsed slash command (audit, activity, runners, finops, dora, bypass, all, go)"
     value: ${{ steps.parse.outputs.command }}
 
 runs:
@@ -137,8 +137,8 @@ runs:
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
       run: python "${{ github.action_path }}/scripts/summarize_with_copilot.py"
 
-    - name: "Run Autonomous /proceed Remediation"
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'proceed'
+    - name: "Run Autonomous /go Remediation"
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'go'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
